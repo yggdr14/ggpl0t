@@ -1,0 +1,190 @@
+#5
+library(dplyr)
+library(nycflights13)
+library(ggplot2)
+library(zoo)
+
+starwars_filtered <- starwars %>%
+  filter(!is.na(species), !is.na(height), height > 100) %>%
+  select(name, species, height, mass) %>%
+  arrange(desc(height))
+
+head(starwars_filtered)
+
+ggplot(starwars_filtered, aes(x = reorder(name, height), y = height, fill = species)) +geom_col() + coord_flip() +theme_minimal()
+
+species_summary <- starwars %>%
+  filter(!is.na(species), !is.na(height)) %>%
+  group_by(species) %>%
+  summarise(count = n(),avg_height = mean(height),avg_mass = mean(mass)) %>%
+  arrange(desc(avg_height))
+head(species_summary)
+
+ggplot(species_summary, aes(x = reorder(species, avg_height), y = avg_height)) +
+  geom_col() + coord_flip() +
+  theme_minimal()
+
+starwars_classified <- starwars %>%
+    filter(!is.na(height)) %>%
+  mutate(height_category = ifelse(height > 180, "Tall", "Short"))
+head(starwars_classified)
+
+ggplot(starwars_classified, aes(x = height_category, fill = height_category)) +geom_bar() + theme_minimal()
+
+flights_inner_join <- inner_join(flights, airlines, by = "carrier")
+flights_full_join  <- full_join(flights, airlines, by = "carrier")
+head(flights_inner_join)
+head(flights_full_join)
+
+flights_rolling <- flights %>%
+  arrange(year, month, day) %>%
+  mutate(
+  delay = ifelse(is.na(arr_delay), 0, arr_delay),
+  rolling_delay = rollmean(delay, 5, fill = NA, align = "right"),
+  total_delay = cumsum(delay)
+)
+head(flights_rolling)
+
+ggplot(flights_rolling, aes(day, rolling_delay)) +
+  geom_line() +
+  theme_minimal()
+
+
+#6
+library(ggplot2)
+library(reshape2)
+library(dplyr)
+
+ggplot(mpg, aes(displ, hwy, color = class)) +
+  geom_point() +
+  geom_smooth(method = "lm", se = TRUE)
+
+ggplot(mpg, aes(displ, hwy)) +
+  geom_point() +
+  facet_wrap(~ class)
+
+data("diamonds")
+num_data <- diamonds %>% select(where(is.numeric))
+cor_matrix <- cor(num_data)
+cor_long <- melt(cor_matrix)
+
+ggplot(cor_long, aes(Var1, Var2, fill = value)) +
+  geom_tile()
+
+ggplot(mpg, aes(displ, hwy, color = class)) +
+  geom_point()
+
+ggplot(mpg, aes(displ, hwy)) +
+  geom_point(color = "purple") +
+  annotate("text", x = 4, y = 40, label = "High Efficiency Zone", color = "red") +
+  annotate("rect", xmin = 2, xmax = 4, ymin = 30, ymax = 45, alpha = 0.2, fill = "yellow")
+
+
+
+#7
+library(MASS)
+library(ggplot2)
+library(caret)
+library(car)
+library(pROC)
+library(dplyr)
+library(corrplot)
+
+data("Boston")
+head(Boston)
+
+sum(is.na(Boston))
+summary(Boston)
+boxplot(Boston$medv)
+
+Boston <- Boston %>% filter(medv < 50)
+
+cor_matrix <- cor(Boston)
+corrplot(cor_matrix, method = "circle")
+
+simple_model <- lm(medv ~ lstat, data = Boston)
+summary(simple_model)
+
+multiple_model <- lm(medv ~ lstat * rm, data = Boston)
+summary(multiple_model)
+
+adjusted_R2 <- summary(multiple_model)$adj.r.squared
+AIC_value <- AIC(multiple_model)
+BIC_value <- BIC(multiple_model)
+
+cat("Adjusted R^2:", adjusted_R2, "\n")
+cat("AIC:", AIC_value, "\n")
+cat("BIC:", BIC_value, "\n")
+
+plot(multiple_model, which = 1)
+plot(multiple_model, which = 2)
+
+set.seed(123)
+train_control <- trainControl(method = "cv", number = 10)
+cv_model <- train(medv ~ lstat * rm, data = Boston, method = "lm", trControl = train_control)
+print(cv_model)
+
+Boston$medv_class <- ifelse(Boston$medv >= 25, 1, 0)
+logistic_model <- glm(medv_class ~ lstat * rm, data = Boston, family = "binomial")
+summary(logistic_model)
+
+pred_probs <- predict(logistic_model, type = "response")
+roc_curve <- roc(Boston$medv_class, pred_probs)
+plot(roc_curve)
+abline(a = 0, b = 1, lty = 2)
+
+cat("AUC:", auc(roc_curve), "\n")
+
+
+
+#8
+library(cluster)
+library(factoextra)
+library(ggplot2)
+library(rattle)
+
+normalize <- function(x) (x - min(x)) / (max(x) - min(x))
+
+data(wine)
+wine_norm <- as.data.frame(lapply(wine[, -1], normalize))
+
+wine_pca <- prcomp(wine_norm, scale. = TRUE)
+summary(wine_pca)
+
+wine_pca_data <- as.data.frame(wine_pca$x[, 1:2])
+head(wine_pca_data)
+
+print(fviz_nbclust(wine_pca_data, kmeans, method = "wss"))
+print(fviz_nbclust(wine_pca_data, kmeans, method = "silhouette"))
+
+set.seed(123)
+wine_kmeans <- kmeans(wine_pca_data, centers = 3)
+wine_pca_data$cluster <- as.factor(wine_kmeans$cluster)
+
+ggplot(wine_pca_data, aes(PC1, PC2, color = cluster)) +
+  geom_point() +
+  theme_minimal()
+
+bc_data <- read.csv("https://archive.ics.uci.edu/ml/machine-learning-databases/breast-cancer-wisconsin/wdbc.data", header = FALSE)
+bc_features <- bc_data[,-c(1,2)]
+bc_norms <- as.data.frame(lapply(bc_features, normalize))
+
+bc_pca <- prcomp(bc_norms, scale. = TRUE)
+summary(bc_pca)
+
+bc_pca_data <- as.data.frame(bc_pca$x[,1:2])
+head(bc_pca_data)
+
+print(fviz_nbclust(bc_pca_data, kmeans, method = "wss"))
+print(fviz_nbclust(bc_pca_data, kmeans, method = "silhouette"))
+
+set.seed(123)
+bc_kmeans <- kmeans(bc_pca_data, centers = 2)
+bc_pca_data$cluster <- as.factor(bc_kmeans$cluster)
+
+ggplot(bc_pca_data, aes(PC1, PC2, color = cluster)) +
+  geom_point() +
+  theme_minimal()
+
+
+
